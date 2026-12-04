@@ -1,3 +1,7 @@
+customtkinter
+opencv-python
+ultralytics
+pyttsx3
 pyserial
 matplotlib
-customtkinter
+pillow
