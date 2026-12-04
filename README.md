@@ -21,7 +21,7 @@ An integrated **Embedded Systems & Computer Vision** desktop telemetry project d
 ## ✨ Key Features
 
 1. **Driver Access Security:**
-   - The vehicle remains locked (Red LED active, engine stopped) until the driver logs into the Python Dashboard with valid credentials (`admin` / `1234`), unlocking the engine (Green LED active).
+   - The vehicle remains locked (Red LED active, engine stopped) until the driver logs into the Python Dashboard with valid credentials, unlocking the engine (Green LED active).
 2. **Real-Time Driver Monitoring (Computer Vision):**
    - **Drowsiness & Distraction Detection:** Uses `OpenCV Haar Cascades` to track eye closure (> 1.2s) and head distraction (> 2.0s).
    - **Mobile Phone Detection:** Uses `YOLOv8n` (every 5 frames for optimal FPS) to detect mobile phone usage while driving.
