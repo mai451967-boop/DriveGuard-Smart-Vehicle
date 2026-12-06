@@ -11,10 +11,10 @@ An integrated **Embedded Systems & Computer Vision** desktop telemetry project d
 
 | Student Name | Student ID | Role |
 | :--- | :---: | :--- |
-| **Mai Elsayed Abdelmonem Elsayead** | `26030225` | Team Leader & Hardware Wiring |
-| **Haya Tarek Diab Salama Elsabbah** | `26030065` | System Validation & Sensor Testing |
-| **Menna Ibrahim Hussin Abdelhamed Alaam** | `26030203` | Python Dashboard & Visualization |
-| **Mariam Medhat Abdullah Hassan Boray** | `26030358` | Mechanical Prototype & Documentation |
+| **Mai Elsayed Abdelmonem Elsayead** | `26030225` | Team Leader & Lead Developer |
+| **Haya Tarek Diab Salama Elsabbah** | `26030065` | Hardware Wiring & Sensor Testing |
+| **Menna Ibrahim Hussin Abdelhamed Alaam** | `26030203` | Arduino Logic & Simulation |
+| **Mariam Medhat Abdullah Hassan Boray** | `26030358` | Research & Documentation |
 
 ---
 
