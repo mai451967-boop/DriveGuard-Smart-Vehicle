@@ -23,7 +23,7 @@ class DriveGuardApp(ctk.CTk):
     def __init__(self):
         super().__init__()
         self.title("DriveGuard AI - Autonomous Driver & Cabin Safety")
-        self.geometry("1280x760")
+        self.geometry("1280x780")
         self.resizable(True, True)
 
         # متغيرات النظام
@@ -32,6 +32,11 @@ class DriveGuardApp(ctk.CTk):
         self.demo_mode = False
         self.is_running = True
         self.system_unlocked = False
+
+        # متغيرات التحكم اليدوي ووضع العرض
+        self.manual_fan = False
+        self.manual_window = False
+        self.presentation_mode = False
 
         # قراءات الحساسات
         self.temp = 25.0
@@ -42,7 +47,7 @@ class DriveGuardApp(ctk.CTk):
         self.temp_history = [25.0] * 30
         self.gas_history = [180] * 30
 
-        # إعداد الصوت في خيط منفصل لمنع تجميد الكاميرا
+        # إعداد الصوت
         try:
             self.tts_engine = pyttsx3.init()
             self.tts_engine.setProperty('rate', 165)
@@ -51,7 +56,7 @@ class DriveGuardApp(ctk.CTk):
         self.last_voice_time = 0
         self.last_snap_time = 0
 
-        # إعداد الذكاء الاصطناعي للكاميرا (متوافق مع Python 3.13)
+        # إعداد الذكاء الاصطناعي للكاميرا
         self.face_cascade = cv2.CascadeClassifier(cv2.data.haarcascades + 'haarcascade_frontalface_default.xml')
         self.eye_cascade = cv2.CascadeClassifier(cv2.data.haarcascades + 'haarcascade_eye.xml')
         try:
@@ -107,10 +112,10 @@ class DriveGuardApp(ctk.CTk):
         top_bar.pack(fill="x", padx=15, pady=(10, 5))
 
         ctk.CTkLabel(top_bar, text="🚘 DriveGuard AI Dashboard", font=("Roboto", 22, "bold")).pack(side="left", padx=20)
-        ctk.CTkLabel(top_bar, text=f"👤 Driver: {self.driver_name}", font=("Roboto", 16, "bold"), text_color="#4CC9F0").pack(side="left", padx=30)
+        ctk.CTkLabel(top_bar, text=f"👤 Driver: {self.driver_name}", font=("Roboto", 16, "bold"), text_color="#4CC9F0").pack(side="left", padx=20)
 
         ports = [p.device for p in serial.tools.list_ports.comports()] + ["DEMO MODE"]
-        self.port_combo = ctk.CTkComboBox(top_bar, values=ports, width=150)
+        self.port_combo = ctk.CTkComboBox(top_bar, values=ports, width=140)
         self.port_combo.set(ports[0] if ports else "DEMO MODE")
         self.port_combo.pack(side="right", padx=10)
 
@@ -120,7 +125,7 @@ class DriveGuardApp(ctk.CTk):
         main_container = ctk.CTkFrame(self, fg_color="transparent")
         main_container.pack(fill="both", expand=True, padx=15, pady=5)
 
-        # --- القسم الأيسر: الكاميرا ---
+        # --- القسم الأيسر: الكاميرا + زر وضع العرض ---
         left_panel = ctk.CTkFrame(main_container, width=540, corner_radius=12)
         left_panel.pack(side="left", fill="both", expand=True, padx=(0, 8), pady=5)
 
@@ -128,52 +133,122 @@ class DriveGuardApp(ctk.CTk):
         cam_header.pack(fill="x", padx=15, pady=10)
         ctk.CTkLabel(cam_header, text="📷 AI Driver Monitoring", font=("Roboto", 18, "bold")).pack(side="left")
 
-        self.cam_label = ctk.CTkLabel(left_panel, text="Starting Camera...", width=500, height=380, fg_color="#111111", corner_radius=10)
+        self.btn_pres_mode = ctk.CTkButton(
+            cam_header, text="🔔 Cam Alert: ACTIVE", width=175, height=32,
+            font=("Roboto", 13, "bold"), fg_color="#2FA572", hover_color="#106A43",
+            command=self.toggle_presentation_mode
+        )
+        self.btn_pres_mode.pack(side="right")
+
+        self.cam_label = ctk.CTkLabel(left_panel, text="Starting Camera...", width=500, height=370, fg_color="#111111", corner_radius=10)
         self.cam_label.pack(padx=15, pady=5)
 
         self.ai_status_label = ctk.CTkLabel(left_panel, text="AI Status: Initializing...", font=("Roboto", 18, "bold"), text_color="#2FA572")
         self.ai_status_label.pack(pady=15)
 
-        # --- القسم الأيمن: القراءات + الرسم + السجل ---
+        # --- القسم الأيمن: القراءات + التحكم اليدوي + الرسم + السجل ---
         right_panel = ctk.CTkFrame(main_container, corner_radius=12)
         right_panel.pack(side="right", fill="both", expand=True, padx=(8, 0), pady=5)
 
         cards_frame = ctk.CTkFrame(right_panel, fg_color="transparent")
-        cards_frame.pack(fill="x", padx=10, pady=10)
+        cards_frame.pack(fill="x", padx=10, pady=(10, 5))
 
         self.card_temp = self.create_stat_card(cards_frame, "🌡️ Temperature", "25.0 °C", "#F77F00")
         self.card_gas = self.create_stat_card(cards_frame, "💨 Cabin Gas", "180 ppm", "#4CC9F0")
         self.card_sys = self.create_stat_card(cards_frame, "🛡️ Cabin Status", "SAFE", "#2FA572")
 
-        chart_frame = ctk.CTkFrame(right_panel, height=210, corner_radius=10)
+        # شريط التحكم اليدوي بالهاردوير (المروحة والشباك)
+        manual_frame = ctk.CTkFrame(right_panel, corner_radius=10, border_width=1, border_color="#3A3A3A")
+        manual_frame.pack(fill="x", padx=15, pady=5)
+
+        ctk.CTkLabel(manual_frame, text="🎛️ Manual Control:", font=("Roboto", 13, "bold"), text_color="#CCCCCC").pack(side="left", padx=12, pady=8)
+
+        self.btn_manual_fan = ctk.CTkButton(
+            manual_frame, text="🌀 Fan: OFF", width=155, height=32,
+            font=("Roboto", 13, "bold"), fg_color="#444444", hover_color="#555555",
+            command=self.toggle_manual_fan
+        )
+        self.btn_manual_fan.pack(side="left", padx=8, pady=8)
+
+        self.btn_manual_win = ctk.CTkButton(
+            manual_frame, text="🪟 Window: CLOSED", width=175, height=32,
+            font=("Roboto", 13, "bold"), fg_color="#444444", hover_color="#555555",
+            command=self.toggle_manual_window
+        )
+        self.btn_manual_win.pack(side="left", padx=8, pady=8)
+
+        chart_frame = ctk.CTkFrame(right_panel, height=195, corner_radius=10)
         chart_frame.pack(fill="x", padx=15, pady=5)
         self.setup_chart(chart_frame)
 
         ctrl_frame = ctk.CTkFrame(right_panel, fg_color="transparent")
         ctrl_frame.pack(fill="x", padx=15, pady=5)
 
-        ctk.CTkButton(ctrl_frame, text="📸 Capture Blackbox Snapshot", fg_color="#0088CC",
+        ctk.CTkButton(ctrl_frame, text="📸 Capture Snapshot", fg_color="#0088CC",
                       command=lambda: self.save_evidence("Manual Emergency Snapshot", force=True)).pack(side="left", padx=5)
-        ctk.CTkButton(ctrl_frame, text="📂 Open Evidence Folder", fg_color="#2FA572",
+        ctk.CTkButton(ctrl_frame, text="📂 Evidence Folder", fg_color="#2FA572",
                       command=self.open_evidence_folder).pack(side="left", padx=5)
-        ctk.CTkButton(ctrl_frame, text="💾 Export CSV Log", fg_color="#555555",
+        ctk.CTkButton(ctrl_frame, text="💾 Export CSV", fg_color="#555555",
                       command=self.export_csv).pack(side="right", padx=5)
 
-        self.log_box = ctk.CTkTextbox(right_panel, height=140, font=("Consolas", 12))
+        self.log_box = ctk.CTkTextbox(right_panel, height=120, font=("Consolas", 12))
         self.log_box.pack(fill="both", expand=True, padx=15, pady=(5, 12))
         self.log_event(f"Driver '{self.driver_name}' logged in successfully.")
+
+    # ---------------- دوال التحكم اليدوي ووضع العرض ----------------
+    def toggle_presentation_mode(self):
+        self.presentation_mode = not self.presentation_mode
+        if self.presentation_mode:
+            self.btn_pres_mode.configure(text="🔇 Cam Alert: MUTED", fg_color="#F77F00", hover_color="#C96500")
+            self.log_event("Presentation Mode ON: Camera alerts & buzzer muted.")
+            self.send_serial_cmd("MUTE_ON")
+        else:
+            self.btn_pres_mode.configure(text="🔔 Cam Alert: ACTIVE", fg_color="#2FA572", hover_color="#106A43")
+            self.eye_closed_start = None
+            self.distracted_start = None
+            self.log_event("Presentation Mode OFF: Camera monitoring active.")
+            self.send_serial_cmd("MUTE_OFF")
+
+    def toggle_manual_fan(self):
+        self.manual_fan = not self.manual_fan
+        if self.manual_fan:
+            self.btn_manual_fan.configure(text="🌀 Fan: ON", fg_color="#0088CC", hover_color="#006699")
+            self.log_event("Manual Override: Cooling Fan turned ON.")
+            self.send_serial_cmd("FAN_ON")
+        else:
+            self.btn_manual_fan.configure(text="🌀 Fan: OFF", fg_color="#444444", hover_color="#555555")
+            self.log_event("Manual Override: Cooling Fan turned OFF.")
+            self.send_serial_cmd("FAN_OFF")
+             
+    def toggle_manual_window(self):
+        self.manual_window = not self.manual_window
+        if self.manual_window:
+            self.btn_manual_win.configure(text="🪟 Window: OPEN", fg_color="#0088CC", hover_color="#006699")
+            self.log_event("Manual Override: Cabin Window OPENED.")
+            self.send_serial_cmd("WIN_OPEN")
+        else:
+            self.btn_manual_win.configure(text="🪟 Window: CLOSED", fg_color="#444444", hover_color="#555555")
+            self.log_event("Manual Override: Cabin Window CLOSED.")
+            self.send_serial_cmd("WIN_CLOSE")
+
+    def send_serial_cmd(self, cmd_str):
+        if self.ser and self.ser.is_open:
+            try:
+                self.ser.write(f"{cmd_str}\n".encode('utf-8'))
+            except Exception:
+                pass
 
     def create_stat_card(self, parent, title, val, color):
         card = ctk.CTkFrame(parent, corner_radius=10, border_width=1, border_color="#333333")
         card.pack(side="left", fill="both", expand=True, padx=5)
-        ctk.CTkLabel(card, text=title, font=("Roboto", 13), text_color="gray").pack(pady=(8, 2))
+        ctk.CTkLabel(card, text=title, font=("Roboto", 13), text_color="gray").pack(pady=(6, 2))
         lbl = ctk.CTkLabel(card, text=val, font=("Roboto", 20, "bold"), text_color=color)
-        lbl.pack(pady=(2, 10))
+        lbl.pack(pady=(2, 8))
         return lbl
 
     def setup_chart(self, parent):
         plt.style.use('dark_background')
-        self.fig, self.ax1 = plt.subplots(figsize=(5.5, 2.0), dpi=100)
+        self.fig, self.ax1 = plt.subplots(figsize=(5.5, 1.85), dpi=100)
         self.fig.patch.set_facecolor('#2B2B2B')
         self.ax1.set_facecolor('#1E1E1E')
         self.ax2 = self.ax1.twinx()
@@ -218,9 +293,9 @@ class DriveGuardApp(ctk.CTk):
     def send_arduino_alert(self):
         if self.ser and self.ser.is_open:
             try:
-             self.ser.write(b"ALERT\n")
+                self.ser.write(b"ALERT\n")
             except Exception:
-                 pass
+                pass
 
     # ---------------- التنبيه الصوتي والصندوق الأسود ----------------
     def speak_alert(self, text):
@@ -320,6 +395,9 @@ class DriveGuardApp(ctk.CTk):
         elif self.temp >= 28.0:
             status_text = "TEMP WARNING"
             status_color = "#F77F00"
+        elif self.manual_fan or self.manual_window:
+            status_text = "MANUAL MODE"
+            status_color = "#0088CC"
 
         def _ui():
             self.card_temp.configure(text=f"{self.temp:.1f} °C")
@@ -342,7 +420,6 @@ class DriveGuardApp(ctk.CTk):
 
             frame = cv2.flip(frame, 1)
             self.current_frame = frame.copy()
-            rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
             self.frame_count += 1
 
             # 1. كشف الهاتف المحمول كل 5 إطارات
@@ -370,7 +447,6 @@ class DriveGuardApp(ctk.CTk):
                 (fx, fy, fw, fh) = faces[0]
                 cv2.rectangle(frame, (fx, fy), (fx + fw, fy + fh), (47, 165, 114), 2)
 
-                # فحص العينين بدقة عالية ورسم مربع أخضر حول كل عين مفتوحة
                 roi_gray = gray[fy + int(fh * 0.15):fy + int(fh * 0.55), fx:fx + fw]
                 eyes = self.eye_cascade.detectMultiScale(roi_gray, scaleFactor=1.15, minNeighbors=8, minSize=(22, 22))
 
@@ -385,8 +461,6 @@ class DriveGuardApp(ctk.CTk):
                         alert_msg = "⚠️ DROWSINESS! WAKE UP!"
                         alert_col = "#E63946"
                         danger_triggered = True
-                        self.speak_alert("Wake up! Drowsiness detected!")
-                        self.save_evidence("Driver Drowsiness Detected!")
                 else:
                     self.eye_closed_start = None
             else:
@@ -396,22 +470,31 @@ class DriveGuardApp(ctk.CTk):
                     alert_msg = "⚠️ DISTRACTED! LOOK AT ROAD!"
                     alert_col = "#E63946"
                     danger_triggered = True
-                    self.speak_alert("Please focus on the road!")
 
             if self.phone_detected:
                 alert_msg = "⚠️ PHONE USAGE DETECTED!"
                 alert_col = "#E63946"
                 danger_triggered = True
-                self.speak_alert("Put your phone away and focus on driving!")
-                self.save_evidence("Driver Using Mobile Phone!")
 
-            if danger_triggered:
+            # تطبيق وضع العرض (كتم الإنذارات الصوتية والأردوينو أثناء الشرح)
+            if self.presentation_mode:
+                alert_msg = "🎤 Presentation Mode (Alerts Muted)"
+                alert_col = "#F77F00"
+            elif danger_triggered:
+                if "DROWSINESS" in alert_msg:
+                    self.speak_alert("Wake up! Drowsiness detected!")
+                    self.save_evidence("Driver Drowsiness Detected!")
+                elif "DISTRACTED" in alert_msg:
+                    self.speak_alert("Please focus on the road!")
+                elif "PHONE" in alert_msg:
+                    self.speak_alert("Put your phone away and focus on driving!")
+                    self.save_evidence("Driver Using Mobile Phone!")
                 self.send_arduino_alert()
 
             # عرض الصورة في الواجهة
             img_rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-            img_pil = Image.fromarray(img_rgb).resize((500, 370))
-            img_tk = ctk.CTkImage(light_image=img_pil, dark_image=img_pil, size=(500, 370))
+            img_pil = Image.fromarray(img_rgb).resize((500, 360))
+            img_tk = ctk.CTkImage(light_image=img_pil, dark_image=img_pil, size=(500, 360))
 
             self.after(0, lambda i=img_tk, m=alert_msg, c=alert_col: (
                 self.cam_label.configure(image=i, text=""),
