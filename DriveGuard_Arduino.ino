@@ -3,171 +3,190 @@
 #include <DHT.h>
 #include <Servo.h>
 
+LiquidCrystal_I2C lcd(0x27, 16, 2);
 #define DHTPIN 2
 #define DHTTYPE DHT11
-#define MOTOR_IN1 3
-#define MOTOR_IN2 4
-#define BUZZER_PIN 5
-#define LED_RED 6
-#define FAN_IN3 7
-#define SERVO_PIN 8
-#define LED_YELLOW 9
-#define LED_GREEN 10
-#define GAS_PIN A0
-
-LiquidCrystal_I2C lcd(0x27, 16, 2);
 DHT dht(DHTPIN, DHTTYPE);
 Servo windowServo;
 
-bool carStarted = false;
-bool aiAlert = false;
+// المنافذ النهائية المعتمدة
+const int MQ2_PIN = A0;
+const int BUZZER_PIN = 5;
+const int RED_LED = 6;
+const int YELLOW_LED = 9;
+const int GREEN_LED = 10;
+const int SERVO_PIN = 8;
+
+const int MOTOR_IN1 = 3;
+const int MOTOR_IN2 = 4;
+const int FAN_IN3 = 7;
+
+// حدود الخطر المعدلة (25 حرارة و 250 غاز)
+const float TEMP_THRESHOLD = 25.0;
+const int GAS_THRESHOLD = 250;
+
+// متغيرات الحالة
+bool vehicleStarted = false; // مقفول لحد ما الداش بورد تبعت START
+bool manualFan = false;
+bool manualWindow = false;
+bool muteMode = false;
+
+float currentTemp = 25.0;
+int currentGas = 180;
+
+// مؤقتات millis()
 unsigned long alertTimer = 0;
-unsigned long lastSendTime = 0;
+unsigned long lastSensorRead = 0;
+unsigned long lastSerialSend = 0;
 
 void setup() {
   Serial.begin(9600);
-  
-  pinMode(MOTOR_IN1, OUTPUT);
-  pinMode(MOTOR_IN2, OUTPUT);
-  pinMode(BUZZER_PIN, OUTPUT);
-  pinMode(LED_RED, OUTPUT);
-  pinMode(FAN_IN3, OUTPUT);
-  pinMode(LED_YELLOW, OUTPUT);
-  pinMode(LED_GREEN, OUTPUT);
-
+  lcd.init();
+  lcd.backlight();
   dht.begin();
   windowServo.attach(SERVO_PIN);
   windowServo.write(0);
 
-  lcd.init();
-  lcd.backlight();
-  lcd.setCursor(0, 0);
-  lcd.print(F("DriveGuard"));
-  lcd.setCursor(0, 1);
-  lcd.print(F("System Locked"));
+  pinMode(BUZZER_PIN, OUTPUT);
+  pinMode(RED_LED, OUTPUT);
+  pinMode(YELLOW_LED, OUTPUT);
+  pinMode(GREEN_LED, OUTPUT);
+  pinMode(MOTOR_IN1, OUTPUT);
+  pinMode(MOTOR_IN2, OUTPUT);
+  pinMode(FAN_IN3, OUTPUT);
 
-  setLights(HIGH, LOW, LOW);
-  stopCar();
-  digitalWrite(FAN_IN3, LOW);
-  digitalWrite(BUZZER_PIN, LOW);
+  // الحالة الابتدائية: النظام مقفول (لمبة حمراء)
+  setLeds(HIGH, LOW, LOW);
+  lcd.setCursor(0, 0);
+  lcd.print("DriveGuard AI");
+  lcd.setCursor(0, 1);
+  lcd.print("LOCKED! Login...");
 }
 
 void loop() {
-  if (Serial.available() > 0) {
+  unsigned long currentMillis = millis();
+
+  // 1. استقبال الأوامر من البايثون
+  while (Serial.available() > 0) {
     String cmd = Serial.readStringUntil('\n');
     cmd.trim();
 
     if (cmd == "START") {
-      carStarted = true;
+      vehicleStarted = true;
       lcd.clear();
-    } else if (cmd == "STOP") {
-      carStarted = false;
-      stopCar();
-      digitalWrite(FAN_IN3, LOW);
-      digitalWrite(BUZZER_PIN, LOW);
-      windowServo.write(0);
-      setLights(HIGH, LOW, LOW);
-      lcd.clear();
-      lcd.setCursor(0, 0);
-      lcd.print(F("DriveGuard"));
-      lcd.setCursor(0, 1);
-      lcd.print(F("System Locked"));
-    } else if (cmd == "ALERT") {
-      aiAlert = true;
-      alertTimer = millis();
+    } else if (cmd == "ALERT" && !muteMode) {
+      alertTimer = currentMillis; 
+    } else if (cmd == "FAN_ON") {
+      manualFan = true;
+    } else if (cmd == "FAN_OFF") {
+      manualFan = false;
+    } else if (cmd == "WIN_OPEN") {
+      manualWindow = true;
+    } else if (cmd == "WIN_CLOSE") {
+      manualWindow = false;
+    } else if (cmd == "MUTE_ON") {
+      muteMode = true;
+      alertTimer = 0;
+    } else if (cmd == "MUTE_OFF") {
+      muteMode = false;
     }
   }
 
-  if (aiAlert && (millis() - alertTimer > 2500)) {
-    aiAlert = false;
+  // قفل الأمان: طول ما الداش بورد مفتحتش النظام، الأردوينو مش هيعمل أي حاجة
+  if (!vehicleStarted) {
+    setLeds(HIGH, LOW, LOW);
+    digitalWrite(MOTOR_IN1, LOW);
+    digitalWrite(MOTOR_IN2, LOW);
+    digitalWrite(FAN_IN3, LOW);
+    digitalWrite(BUZZER_PIN, LOW);
+    return; // يخرج من الـ loop ويفضل مستني أمر START
   }
 
-  float temp = dht.readTemperature();
-  if (isnan(temp)) temp = 22.0;
-  int gasVal = analogRead(GAS_PIN);
-  int batteryPct = 95;
+  // 2. قراءة الحساسات كل 1000 مللي ثانية
+  if (currentMillis - lastSensorRead >= 1000) {
+    lastSensorRead = currentMillis;
+    float t = dht.readTemperature();
+    if (!isnan(t)) currentTemp = t;
+  }
+  currentGas = analogRead(MQ2_PIN);
 
-  String fanStatus = "OFF";
-  String windowStatus = "CLOSED";
+  bool cameraAlertActive = (currentMillis - alertTimer < 2000) && (alertTimer > 0) && !muteMode;
+  String fanState = "OFF";
+  String winState = "CLOSED";
+  String sysState = "SAFE";
 
-  if (carStarted) {
-    startCar();
+  // 3. تنفيذ الأوامر ومنطق الأمان لحظياً (أوتوماتيك + مانوال)
+  if (currentGas > GAS_THRESHOLD) {
+    setLeds(HIGH, LOW, LOW);
+    if (!muteMode) digitalWrite(BUZZER_PIN, HIGH);
+    digitalWrite(FAN_IN3, HIGH);
+    windowServo.write(90);
+    fanState = "ON"; winState = "OPEN"; sysState = "GAS_ALERT";
+  } 
+  else if (cameraAlertActive) {
+    setLeds(HIGH, LOW, LOW);
+    digitalWrite(BUZZER_PIN, HIGH);
+    digitalWrite(MOTOR_IN1, LOW);
+    digitalWrite(MOTOR_IN2, LOW);
+    sysState = "CAM_ALERT";
+  }
+  else if (currentTemp > TEMP_THRESHOLD) {
+    setLeds(LOW, HIGH, LOW);
+    digitalWrite(BUZZER_PIN, LOW);
+    digitalWrite(FAN_IN3, HIGH);
+    windowServo.write(manualWindow ? 90 : 45);
+    fanState = "ON"; winState = "OPEN"; sysState = "HIGH_TEMP";
+  } 
+  else {
+    setLeds(LOW, LOW, HIGH);
+    digitalWrite(BUZZER_PIN, LOW);
+    
+    // تشغيل موتور العجلة طالما الوضع آمن
+    digitalWrite(MOTOR_IN1, HIGH);
+    digitalWrite(MOTOR_IN2, LOW);
 
-    bool gasDanger = (gasVal > 300);
-    bool tempHigh = (temp > 26.0);
-    bool tempWarn = (temp >= 24.0 && temp <= 26.0);
-
-    if (tempHigh) {
+    if (manualFan) {
       digitalWrite(FAN_IN3, HIGH);
-      fanStatus = "ON";
+      fanState = "ON";
     } else {
       digitalWrite(FAN_IN3, LOW);
-      fanStatus = "OFF";
     }
 
-    if (gasDanger) {
+    if (manualWindow) {
       windowServo.write(90);
-      windowStatus = "OPEN";
+      winState = "OPEN";
     } else {
       windowServo.write(0);
-      windowStatus = "CLOSED";
     }
+  }
 
-    if (gasDanger || tempHigh || aiAlert) {
-      setLights(HIGH, LOW, LOW);
-      digitalWrite(BUZZER_PIN, HIGH);
-    } else if (tempWarn) {
-      setLights(LOW, HIGH, LOW);
-      digitalWrite(BUZZER_PIN, LOW);
-    } else {
-      setLights(LOW, LOW, HIGH);
-      digitalWrite(BUZZER_PIN, LOW);
-    }
+  // 4. تحديث الشاشة وإرسال البيانات للبايثون كل 350 مللي ثانية
+  if (currentMillis - lastSerialSend >= 350) {
+    lastSerialSend = currentMillis;
 
     lcd.setCursor(0, 0);
-    lcd.print(F("T:"));
-    lcd.print((int)temp);
-    lcd.print(F("C  G:"));
-    lcd.print(gasVal);
-    lcd.print(F("   "));
+    lcd.print("T:"); lcd.print(currentTemp, 1);
+    lcd.print("C G:"); lcd.print(currentGas); lcd.print("   ");
 
     lcd.setCursor(0, 1);
-    if (gasDanger) lcd.print(F("GAS! WIN:OPEN   "));
-    else if (tempHigh) lcd.print(F("HOT! FAN:ON     "));
-    else if (aiAlert) lcd.print(F("DRIVER ALERT!   "));
-    else if (tempWarn) lcd.print(F("TEMP WARNING!   "));
-    else lcd.print(F("STATUS: SAFE    "));
-  }
+    if (sysState == "GAS_ALERT") lcd.print("ALERT: HIGH GAS!");
+    else if (sysState == "CAM_ALERT") lcd.print("DRIVER ALERT!   ");
+    else if (sysState == "HIGH_TEMP") lcd.print("HIGH TEMP! FAN  ");
+    else if (muteMode) lcd.print("Mode: DEMO/MUTE ");
+    else lcd.print("Status: SAFE    ");
 
-  if (millis() - lastSendTime >= 500) {
-    lastSendTime = millis();
     Serial.print("DATA,");
-    Serial.print(temp, 1);
-    Serial.print(",");
-    Serial.print(gasVal);
-    Serial.print(",");
-    Serial.print(batteryPct);
-    Serial.print(",");
-    Serial.print(fanStatus);
-    Serial.print(",");
-    Serial.print(windowStatus);
-    Serial.print(",");
-    Serial.println(carStarted ? "UNLOCKED" : "LOCKED");
+    Serial.print(currentTemp, 1); Serial.print(",");
+    Serial.print(currentGas); Serial.print(",");
+    Serial.print("95,");
+    Serial.print(fanState); Serial.print(",");
+    Serial.print(winState); Serial.print(",");
+    Serial.println(sysState);
   }
 }
 
-void setLights(int r, int y, int g) {
-  digitalWrite(LED_RED, r);
-  digitalWrite(LED_YELLOW, y);
-  digitalWrite(LED_GREEN, g);
-}
-
-void startCar() {
-  digitalWrite(MOTOR_IN1, HIGH);
-  digitalWrite(MOTOR_IN2, LOW);
-}
-
-void stopCar() {
-  digitalWrite(MOTOR_IN1, LOW);
-  digitalWrite(MOTOR_IN2, LOW);
+void setLeds(int red, int yellow, int green) {
+  digitalWrite(RED_LED, red);
+  digitalWrite(YELLOW_LED, yellow);
+  digitalWrite(GREEN_LED, green);
 }
