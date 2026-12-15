@@ -9,12 +9,12 @@ An integrated **Embedded Systems & Computer Vision** desktop telemetry project d
 * **Course:** `UR112` - Introduction to Computers (First Year - Term 1)
 * **Supervised by:** Dr. Ahmed S. Salama
 
-| Student Name | Student ID | Role |
+| Student Name | Role |
 | :--- | :---: | :--- |
-| **Mai Elsayed Abdelmonem Elsayead** | `26030225` | Team Leader & Lead Developer |
-| **Haya Tarek Diab Salama Elsabbah** | `26030065` | Hardware Wiring & Sensor Testing |
-| **Menna Ibrahim Hussin Abdelhamed Alaam** | `26030203` | Arduino Logic & Simulation |
-| **Mariam Medhat Abdullah Hassan Boray** | `26030358` | Research & Documentation |
+| **Mai Elsayed Abdelmonem Elsayead** | Team Leader & Lead Developer |
+| **Haya Tarek Diab Salama Elsabbah** | Hardware Wiring & Sensor Testing |
+| **Menna Ibrahim Hussin Abdelhamed Alaam** | Arduino Logic & Simulation |
+| **Mariam Medhat Abdullah Hassan Boray** | Research & Documentation |
 
 ---
 
