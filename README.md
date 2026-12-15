@@ -10,7 +10,7 @@ An integrated **Embedded Systems & Computer Vision** desktop telemetry project d
 * **Supervised by:** Dr. Ahmed S. Salama
 
 | Student Name | Role |
-| :--- | :---: | :--- |
+| :--- | :--- |
 | **Mai Elsayed Abdelmonem Elsayead** | Team Leader & Lead Developer |
 | **Haya Tarek Diab Salama Elsabbah** | Hardware Wiring & Sensor Testing |
 | **Menna Ibrahim Hussin Abdelhamed Alaam** | Arduino Logic & Simulation |
