@@ -198,7 +198,7 @@ class DriveGuardApp(ctk.CTk):
     def __init__(self):
         super().__init__()
 
-        self.title("DriveGuard AI - Autonomous Driver & Cabin Safety System")
+        self.title("DriveGuard - Physiological Fatigue & Toxic Cabin Air Monitor")
         self.geometry("1280x780")
         self.minsize(1180, 720)
         self.configure(fg_color=COLOR_BG)
@@ -793,6 +793,17 @@ class DriveGuardApp(ctk.CTk):
         self.card_cabin_val = self._create_stat_card(stats_grid, "CABIN STATE", "SAFE", COLOR_SUCCESS)
         self.card_score_val = self._create_stat_card(stats_grid, "SAFETY SCORE", "100%", COLOR_SUCCESS)
 
+        # Medical Status Bar 
+        med_bar = ctk.CTkFrame(right_panel, fg_color=COLOR_CARD, corner_radius=10, border_width=1, border_color="#334155")
+        med_bar.pack(fill="x", pady=(0, 10))
+        self.lbl_medical = ctk.CTkLabel(
+            med_bar,
+            text="🩺 Physiological State: Alert (Normal)  |  Air Quality: Safe (<250 ppm)",
+            font=ctk.CTkFont(size=12, weight="bold"),
+            text_color=COLOR_SUCCESS,
+        )
+        self.lbl_medical.pack(pady=8)
+
         ctrl_card = ctk.CTkFrame(right_panel, fg_color=COLOR_CARD, corner_radius=12)
         ctrl_card.pack(fill="x", pady=(0, 10))
 
@@ -1205,6 +1216,16 @@ class DriveGuardApp(ctk.CTk):
             spine.set_color("#334155")
             self.fig.tight_layout()
         self.canvas.draw_idle()
+        if hasattr(self, "lbl_medical") and self.lbl_medical.winfo_exists():
+            is_toxic = self.gas > 250
+            is_tired = getattr(self, "safety_score", 100) < 65
+            air_txt = "TOXIC / HYPOXIA RISK (>250 ppm)" if is_toxic else "Safe (<250 ppm)"
+            fat_txt = "High Fatigue Risk" if is_tired else "Alert (Normal)"
+            med_col = COLOR_DANGER if (is_toxic or is_tired) else COLOR_SUCCESS
+            self.lbl_medical.configure(
+                text=f"🩺 Physiological State: {fat_txt}  |  Air Quality: {air_txt}",
+                text_color=med_col,
+            )
 
     # --------------------------------------------------------------------------
     # BLACKBOX LOGGING, FOLDER & CSV EXPORT
