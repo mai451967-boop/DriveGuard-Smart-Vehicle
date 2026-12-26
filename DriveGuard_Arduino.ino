@@ -9,7 +9,7 @@ LiquidCrystal_I2C lcd(0x27, 16, 2);
 DHT dht(DHTPIN, DHTTYPE);
 Servo windowServo;
 
-// المنافذ النهائية المعتمدة
+
 const int MQ2_PIN = A0;
 const int BUZZER_PIN = 5;
 const int RED_LED = 6;
@@ -21,20 +21,22 @@ const int MOTOR_IN1 = 3;
 const int MOTOR_IN2 = 4;
 const int FAN_IN3 = 7;
 
-// حدود الخطر المعدلة (25 حرارة و 250 غاز)
-const float TEMP_THRESHOLD = 25.0;
-const int GAS_THRESHOLD = 250;
 
-// متغيرات الحالة
-bool vehicleStarted = false; // مقفول لحد ما الداش بورد تبعت START
+const float TEMP_THRESHOLD = 25.0;
+const int GAS_THRESHOLD = 300;
+
+
+bool vehicleStarted = false;
 bool manualFan = false;
 bool manualWindow = false;
 bool muteMode = false;
+bool simGasMode = false;
 
+int lastServoAngle = -1;
 float currentTemp = 25.0;
 int currentGas = 180;
 
-// مؤقتات millis()
+
 unsigned long alertTimer = 0;
 unsigned long lastSensorRead = 0;
 unsigned long lastSerialSend = 0;
@@ -44,8 +46,9 @@ void setup() {
   lcd.init();
   lcd.backlight();
   dht.begin();
+  
   windowServo.attach(SERVO_PIN);
-  windowServo.write(0);
+  moveServoSafe(5);
 
   pinMode(BUZZER_PIN, OUTPUT);
   pinMode(RED_LED, OUTPUT);
@@ -55,10 +58,19 @@ void setup() {
   pinMode(MOTOR_IN2, OUTPUT);
   pinMode(FAN_IN3, OUTPUT);
 
-  // الحالة الابتدائية: النظام مقفول (لمبة حمراء)
+  showLockedScreen();
+}
+
+void showLockedScreen() {
   setLeds(HIGH, LOW, LOW);
+  digitalWrite(MOTOR_IN1, LOW);
+  digitalWrite(MOTOR_IN2, LOW);
+  digitalWrite(FAN_IN3, LOW);
+  digitalWrite(BUZZER_PIN, LOW);
+  moveServoSafe(5);
+  lcd.clear();
   lcd.setCursor(0, 0);
-  lcd.print("DriveGuard AI");
+  lcd.print("DriveGuard Sys");
   lcd.setCursor(0, 1);
   lcd.print("LOCKED! Login...");
 }
@@ -66,7 +78,7 @@ void setup() {
 void loop() {
   unsigned long currentMillis = millis();
 
-  // 1. استقبال الأوامر من البايثون
+  
   while (Serial.available() > 0) {
     String cmd = Serial.readStringUntil('\n');
     cmd.trim();
@@ -74,6 +86,13 @@ void loop() {
     if (cmd == "START") {
       vehicleStarted = true;
       lcd.clear();
+    } else if (cmd == "STOP") {
+      vehicleStarted = false;
+      manualFan = false;
+      manualWindow = false;
+      simGasMode = false;
+      alertTimer = 0;
+      showLockedScreen();
     } else if (cmd == "ALERT" && !muteMode) {
       alertTimer = currentMillis; 
     } else if (cmd == "FAN_ON") {
@@ -89,61 +108,71 @@ void loop() {
       alertTimer = 0;
     } else if (cmd == "MUTE_OFF") {
       muteMode = false;
+    } else if (cmd == "SIM_GAS_ON") {
+      simGasMode = true;
+    } else if (cmd == "SIM_GAS_OFF") {
+      simGasMode = false;
     }
   }
-
-  // قفل الأمان: طول ما الداش بورد مفتحتش النظام، الأردوينو مش هيعمل أي حاجة
   if (!vehicleStarted) {
     setLeds(HIGH, LOW, LOW);
     digitalWrite(MOTOR_IN1, LOW);
     digitalWrite(MOTOR_IN2, LOW);
     digitalWrite(FAN_IN3, LOW);
     digitalWrite(BUZZER_PIN, LOW);
-    return; // يخرج من الـ loop ويفضل مستني أمر START
+    moveServoSafe(5);
+    return;
   }
 
-  // 2. قراءة الحساسات كل 1000 مللي ثانية
+
+  digitalWrite(MOTOR_IN1, HIGH);
+  digitalWrite(MOTOR_IN2, LOW);
+
+  
   if (currentMillis - lastSensorRead >= 1000) {
     lastSensorRead = currentMillis;
     float t = dht.readTemperature();
     if (!isnan(t)) currentTemp = t;
   }
-  currentGas = analogRead(MQ2_PIN);
+  
+  currentGas = simGasMode ? 600 : analogRead(MQ2_PIN);
 
   bool cameraAlertActive = (currentMillis - alertTimer < 2000) && (alertTimer > 0) && !muteMode;
   String fanState = "OFF";
   String winState = "CLOSED";
-  String sysState = "SAFE";
+  String sysState = "NORMAL";
+  String lcdStatus = "SAFE";
 
-  // 3. تنفيذ الأوامر ومنطق الأمان لحظياً (أوتوماتيك + مانوال)
+  
   if (currentGas > GAS_THRESHOLD) {
     setLeds(HIGH, LOW, LOW);
     if (!muteMode) digitalWrite(BUZZER_PIN, HIGH);
     digitalWrite(FAN_IN3, HIGH);
-    windowServo.write(90);
-    fanState = "ON"; winState = "OPEN"; sysState = "GAS_ALERT";
+    moveServoSafe(80);
+    fanState = "ON"; 
+    winState = "OPEN"; 
+    sysState = "GAS_ALERT";
+    lcdStatus = "GAS_ALERT";
   } 
   else if (cameraAlertActive) {
     setLeds(HIGH, LOW, LOW);
     digitalWrite(BUZZER_PIN, HIGH);
-    digitalWrite(MOTOR_IN1, LOW);
-    digitalWrite(MOTOR_IN2, LOW);
-    sysState = "CAM_ALERT";
+    sysState = "NORMAL";
+    lcdStatus = "CAM_ALERT";
   }
   else if (currentTemp > TEMP_THRESHOLD) {
     setLeds(LOW, HIGH, LOW);
     digitalWrite(BUZZER_PIN, LOW);
     digitalWrite(FAN_IN3, HIGH);
-    windowServo.write(manualWindow ? 90 : 45);
-    fanState = "ON"; winState = "OPEN"; sysState = "HIGH_TEMP";
+    moveServoSafe(manualWindow ? 80 : 45);
+    fanState = "ON"; 
+    winState = "OPEN"; 
+    sysState = "NORMAL";
+    lcdStatus = "HIGH_TEMP";
   } 
   else {
     setLeds(LOW, LOW, HIGH);
     digitalWrite(BUZZER_PIN, LOW);
-    
-    // تشغيل موتور العجلة طالما الوضع آمن
-    digitalWrite(MOTOR_IN1, HIGH);
-    digitalWrite(MOTOR_IN2, LOW);
 
     if (manualFan) {
       digitalWrite(FAN_IN3, HIGH);
@@ -153,14 +182,14 @@ void loop() {
     }
 
     if (manualWindow) {
-      windowServo.write(90);
+      moveServoSafe(80);
       winState = "OPEN";
     } else {
-      windowServo.write(0);
+      moveServoSafe(5);
     }
   }
 
-  // 4. تحديث الشاشة وإرسال البيانات للبايثون كل 350 مللي ثانية
+ 
   if (currentMillis - lastSerialSend >= 350) {
     lastSerialSend = currentMillis;
 
@@ -169,9 +198,9 @@ void loop() {
     lcd.print("C G:"); lcd.print(currentGas); lcd.print("   ");
 
     lcd.setCursor(0, 1);
-    if (sysState == "GAS_ALERT") lcd.print("ALERT: HIGH GAS!");
-    else if (sysState == "CAM_ALERT") lcd.print("DRIVER ALERT!   ");
-    else if (sysState == "HIGH_TEMP") lcd.print("HIGH TEMP! FAN  ");
+    if (lcdStatus == "GAS_ALERT") lcd.print("ALERT: HIGH GAS!");
+    else if (lcdStatus == "CAM_ALERT") lcd.print("DRIVER ALERT!   ");
+    else if (lcdStatus == "HIGH_TEMP") lcd.print("HIGH TEMP! FAN  ");
     else if (muteMode) lcd.print("Mode: DEMO/MUTE ");
     else lcd.print("Status: SAFE    ");
 
@@ -182,6 +211,16 @@ void loop() {
     Serial.print(fanState); Serial.print(",");
     Serial.print(winState); Serial.print(",");
     Serial.println(sysState);
+  }
+}
+
+void moveServoSafe(int angle) {
+  if (angle != lastServoAngle) {
+    windowServo.attach(SERVO_PIN);
+    windowServo.write(angle);
+    delay(450);
+    windowServo.detach();
+    lastServoAngle = angle;
   }
 }
 
