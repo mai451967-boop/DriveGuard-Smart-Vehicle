@@ -4,7 +4,7 @@
 
 
 
-DriveGuard is a real-time, low-cost physiological and environmental monitoring prototype designed to protect vehicle occupants against acute driver fatigue, cognitive distraction, and hazardous in-cabin air conditions (toxic gas leaks and thermal stress).
+DriveGuard is a real-time, low-cost physiological and environmental safety prototype designed to protect vehicle occupants against sudden driver fatigue, distraction, and hazardous cabin air conditions (toxic gas leaks and thermal stress).
 • Institution: Faculty of Computers and Information Technology (FCIT), Innovation University, Egypt
 • Course: UR112 – Introduction to Computers (First Year – Term 1)
 • Academic Supervisor: Dr. Eng. Ahmed S. Salama
@@ -12,53 +12,74 @@ DriveGuard is a real-time, low-cost physiological and environmental monitoring p
 👥 Project Team
 
 
-Student Name	Role
+Student Name	Role & Responsibilities
 Mai Elsayed Abdelmonem Elsayead
-	Team Leader & Lead Developer (Vision, Python GUI & Flask Server)
+	Team Leader & Lead Developer (Computer Vision, Python GUI & Flask Server)
 Haya Tarek Diab Salama Elsabbah
-	Hardware Wiring, Breadboard Assembly & Sensor Calibration
+	Hardware Wiring, Breadboard Prototyping & Sensor Calibration
 Menna Ibrahim Hussin Abdelhamed Alaam
 	Arduino Firmware Logic (millis()), Actuator Control & Simulation
 Mariam Medhat Abdullah Hassan Boray
-	Technical Research, Experimental Logging & Documentation
+	Technical Research, Experimental Data Logging & Documentation
 
 👥 Project TeamExport to Sheets
 
-✨ Key System Features
-
-1. Multi-Mode Vehicle Access & Local Mobile Remote:
-	• Biometric Face ID Unlock: Scans the driver's face via webcam (OpenCV) before enabling engine ignition.
-	• Password Fallback: Secure credential login (admin / 1234).
-	• Embedded Flask Mobile Web App: Hosts a responsive web dashboard over local Wi-Fi/Hotspot (http://<local-ip>:5000) for remote unlocking, live telemetry monitoring, and manual actuator testing.
-2. Real-Time Physiological & Behavioral Monitoring:
-	• Ocular Fatigue (Microsleep) Detection: Tracks continuous eye closure (> 1.2 s) using OpenCV Haar Cascades.
-	• Visual & Cognitive Distraction: Detects head pose deviation (> 2.0 s) and mobile phone usage (YOLOv8n, MS COCO Class 67).
-	• Dynamic Driver Safety Score (%): Continuously evaluates driver alertness in real time, triggering offline voice alerts (pyttsx3), halting the traction motor, and logging timestamped blackbox snapshots.
-3. Autonomous Cabin Air & Thermal Protection:
-	• Toxic Gas & Smoke Intervention (MQ-2): Automatically triggers audio-visual alarms, activates the 5V exhaust fan, and opens the servo-controlled window (5°–80° safe angle range) when gas exceeds 250 ppm.
-	• Thermal Stress Mitigation (DHT11): Activates cabin ventilation automatically when temperature exceeds 25.0 °C.
-
-🏗️ System Architecture & Repository Structure
-
-The system operates across three synchronized layers communicating via USB Serial UART (9600 baud) and local HTTP/JSON:
-Show Code
-(Tip: Upload your 3 images inside an assets/ folder in your repository to display them below)
+✨ System Capabilities Overview
 
 
-📊 Experimental Results & Performance Metrics
+Module	Technology Used	Core Function
+Biometric & Remote Access
+	OpenCV Haar Cascade + Flask Web App	Unlocks vehicle via Face ID, password (admin/1234), or local Wi-Fi mobile remote (http://<ip>:5000).
+Ocular Fatigue Detection
+	OpenCV Eye Classifier	Detects continuous eye closure (> 1.2 s) as microsleep/fatigue and triggers immediate intervention.
+Distraction & Phone Tracking
+	YOLOv8n (MS COCO Class 67)	Detects mobile phone usage and head distraction (> 2.0 s), updating a live Driver Safety Score (%).
+Toxic Gas Protection
+	MQ-2 Analog Gas Sensor	Triggers buzzer, exhaust fan, and opens servo window (80°) when gas concentration exceeds 250 ppm.
+Thermal Stress Mitigation
+	DHT11 Digital Sensor	Activates cooling fan and opens ventilation window (45°) when cabin temperature exceeds 25.0 °C.
+Blackbox & Telemetry
+	Matplotlib + CSV Logger	Plots live temperature/gas curves, saves timestamped emergency snapshots, and exports CSV logs.
+
+✨ System Capabilities OverviewExport to Sheets
+
+🔌 Hardware Pinout & Wiring Table
 
 
-Test Scenario	Sensor / Model	Trigger Threshold	Measured Response Latency	Automated Action
+Component	Arduino Uno Pin	Signal Type	Function
+MQ-2 Gas Sensor
+	A0	Analog Input	Measures cabin gas/smoke levels (0–1023 ADC)
+DHT11 Sensor
+	D2	Digital Input	Measures cabin temperature (°C)
+Traction Motor (L298N)
+	D3, D4	Digital Output	Simulates vehicle engine motion / emergency halt
+Active Buzzer
+	D5	Digital Output	Audible emergency alarm
+Status LEDs (R / Y / G)
+	D6, D9, D10	Digital Output	Visual indicators (Danger / Heat Warning / Safe)
+Cooling Fan (L298N IN3)
+	D7	Digital Output	Exhaust ventilation fan control
+SG90 Window Servo
+	D8	PWM Output	Actuates cabin window (5° closed, 45° partial, 80° open)
+16x2 I2C LCD Display
+	A4 (SDA), A5 (SCL)	I2C Bus	Displays real-time temperature, gas, and system status
+
+🔌 Hardware Pinout & Wiring TableExport to Sheets
+
+📊 Experimental Results & Latency Benchmarks
+
+
+Test Scenario	Trigger Condition	Measured Latency	Automated System Response
 Toxic Gas Leak
-	MQ-2 Analog Sensor	> 250 ppm	< 350 ms	Buzzer ON, Fan ON, Window 80°
+	Gas > 250 ppm	< 350 ms	Red LED, Buzzer ON, Fan ON, Window 80°, Snapshot Saved
 Cabin Overheating
-	DHT11 Digital Sensor	> 25.0 °C	< 1000 ms	Yellow LED ON, Fan ON, Window 45°
+	Temp > 25.0 °C	< 1000 ms	Yellow LED, Fan ON, Window 45°
 Driver Microsleep
-	OpenCV Haar Cascade	Eye closure > 1.2 s	~1.25 s	Motor Stop, Voice Alert, Blackbox Snap
-Phone Distraction
-	YOLOv8n (Class 67)	Confidence ≥ 0.45	~160 ms (every 5th frame)	Motor Stop, Voice Alert, Score Drop
+	Eyes closed > 1.2 s	~1.25 s	Motor Halt, Voice Warning, Buzzer, Safety Score Drop
+Mobile Phone Usage
+	YOLOv8 conf ≥ 0.45	~160 ms	Motor Halt, Voice Warning, Blackbox Snapshot
 
-📊 Experimental Results & Performance MetricsExport to Sheets
+📊 Experimental Results & Latency BenchmarksExport to Sheets
 
 💰 Bill of Materials (Cost Breakdown)
 
@@ -72,38 +93,31 @@ DHT11 Temperature & Humidity Sensor
 	1	$1.50	$1.50
 L298N Dual H-Bridge Motor Driver
 	1	$2.50	$2.50
-SG90 Micro Servo Motor (Window Actuator)
+SG90 Micro Servo Motor
 	1	$2.00	$2.00
 DC Gear Motor + 5V Cooling Fan
 	2	$2.00	$4.00
-16x2 I2C LCD Display + Buzzer + LEDs
+16x2 I2C LCD + Buzzer + LEDs
 	1 set	$3.50	$3.50
-Breadboard, Jumper Wires & Mounting Base
+Breadboard, Jumper Wires & Base
 	1 set	$3.50	$3.50
-Total Prototype Hardware Cost
+Total Hardware Prototype Cost
 			$26.00 USD
 
 💰 Bill of Materials (Cost Breakdown)Export to Sheets
 
-🚀 Installation & Quick Start
+📁 Repository Structure & Quick Start
 
+Show Code
 
-1. Hardware Setup (Firmware/)
+Run Instructions
 
-1. Open Firmware/DriveGuard_Arduino.ino in Arduino IDE.
-2. Install required libraries: LiquidCrystal_I2C, DHT sensor library, and Servo.
-3. Select Arduino Uno and your active COM port, then click Upload.
-
-2. Software Setup (Software/)
-
-1. Install Python dependencies:bash
+1. Upload Firmware: Open Firmware/DriveGuard_Arduino.ino in Arduino IDE, select Arduino Uno, and click Upload.
+2. Install Python Libraries:bash
 pip install customtkinter opencv-python pillow ultralytics pyttsx3 pyserial flask matplotlib
 Use code with caution.
-2. Run the main application:bash
-python Software/test.py
-Use code with caution.
-3. Unlock via Face ID, password , or open the displayed local URL on your smartphone browser.
+3. Launch System: Run python Software/test.py, unlock via Face ID or http://<local-ip>:5000, and select your Arduino COM port.
 
 📜 License
 
-This project is licensed under the MIT License – feel free to use and adapt it for educational and research purposes.
+Licensed under the MIT License for academic and research purposes.
